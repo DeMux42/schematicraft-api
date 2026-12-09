@@ -152,6 +152,7 @@ public class SchematiCraftAPITest {
                 new SchematiCraftAPI("invalid_key");
                 throw new AssertionError("Should have thrown IllegalArgumentException");
             } catch (IllegalArgumentException e) {
+                // Expected
             }
         });
         
