@@ -53,8 +53,6 @@ public class SchematiCraftAPI {
         this.clientIdentifier = clientIdentifier;
     }
     
-    // ========== Search ==========
-    
     /** Keyword search, first page of 20. */
     public String search(String query) throws IOException, APIException {
         return search(query, 1, 20);
@@ -75,8 +73,6 @@ public class SchematiCraftAPI {
         String json = "{\"query\":\"" + escapeJson(query) + "\",\"page\":" + page + ",\"limit\":" + limit + "}";
         return post(baseUrl + "/search/ai", json);
     }
-    
-    // ========== Download ==========
     
     /** Downloads schematic in original format. */
     public DownloadResult download(String schematicId, Path outputFile) throws IOException, APIException {
@@ -108,7 +104,6 @@ public class SchematiCraftAPI {
         String responseRequestId = conn.getHeaderField("X-Request-Id");
         
         if (status == 409) {
-            // Analysis pending - retry after delay
             int retryAfter = parseRetryAfter(conn);
             throw new AnalysisPendingException("Schematic analysis pending", retryAfter, responseRequestId);
         }
@@ -130,8 +125,6 @@ public class SchematiCraftAPI {
         
         return new DownloadResult(downloadId, outputFile, responseRequestId);
     }
-    
-    // ========== Upload ==========
     
     public String upload(Path file, String title, String minecraftVersion, String loader) throws IOException, APIException {
         return upload(file, title, null, minecraftVersion, loader, null, false, null);
@@ -161,8 +154,8 @@ public class SchematiCraftAPI {
         conn.setRequestMethod("POST");
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
         conn.setDoOutput(true);
-        conn.setChunkedStreamingMode(8192); // Stream in 8KB chunks
-        conn.setReadTimeout(180000); // 3 min for large uploads with images
+        conn.setChunkedStreamingMode(8192);
+        conn.setReadTimeout(180000);
         
         try {
             try (OutputStream out = conn.getOutputStream()) {
@@ -182,7 +175,6 @@ public class SchematiCraftAPI {
                 out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
             }
         } catch (IOException writeEx) {
-            // Server rejected the request mid-stream. Read the actual error response.
             try {
                 int status = conn.getResponseCode();
                 String body = readError(conn);
@@ -190,15 +182,12 @@ public class SchematiCraftAPI {
             } catch (APIException ae) {
                 throw ae;
             } catch (Exception readEx) {
-                // Could not read server response either
                 throw new IOException(writeEx.getMessage() + " (server response unreadable: " + readEx.getMessage() + ")", writeEx);
             }
         }
         
         return readResponse(conn);
     }
-    
-    // ========== Feedback ==========
     
     /** Submit feedback for a download. outcome: "worked", "had_issues", "didnt_work" */
     public String submitFeedback(String downloadId, String outcome, String issueCategory, String notes) throws IOException, APIException {
@@ -226,13 +215,9 @@ public class SchematiCraftAPI {
         return post(baseUrl + "/downloads/" + downloadId + "/feedback", json.toString());
     }
     
-    // ========== Status ==========
-    
     public String getStatus() throws IOException, APIException {
         return get(baseUrl + "/me/status");
     }
-    
-    // ========== Library ==========
     
     /** 
      * Get user's schematic library organized by bundles.
@@ -241,8 +226,6 @@ public class SchematiCraftAPI {
     public String getLibrary() throws IOException, APIException {
         return get(baseUrl + "/me/library");
     }
-
-    // ========== Bundles ==========
 
     /**
      * Create a new bundle.
@@ -256,8 +239,6 @@ public class SchematiCraftAPI {
         json.append("}");
         return post(baseUrl + "/bundles", json.toString());
     }
-    
-    // ========== HTTP Helpers ==========
     
     private String get(String url) throws IOException, APIException {
         HttpURLConnection conn = openConnection(url);
@@ -326,7 +307,6 @@ public class SchematiCraftAPI {
         if (header != null) {
             try { return Integer.parseInt(header); } catch (NumberFormatException ignored) {}
         }
-        // Fallback: check JSON body for retryAfterSeconds
         return 10;
     }
     
@@ -340,15 +320,13 @@ public class SchematiCraftAPI {
         out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
         out.write(("Content-Disposition: form-data; name=\"" + name + "\"; filename=\"" + file.getFileName() + "\"\r\n").getBytes(StandardCharsets.UTF_8));
         out.write("Content-Type: application/octet-stream\r\n\r\n".getBytes(StandardCharsets.UTF_8));
-        Files.copy(file, out); // Streams directly, no buffering
+        Files.copy(file, out);
         out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
     
     private String escapeJson(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
-    
-    // ========== Result Types ==========
     
     public static class DownloadResult {
         public final String downloadId;
@@ -360,8 +338,6 @@ public class SchematiCraftAPI {
             this.requestId = requestId;
         }
     }
-    
-    // ========== Exceptions ==========
     
     public static class APIException extends Exception {
         public final String body;
@@ -400,8 +376,6 @@ public class SchematiCraftAPI {
         }
     }
     
-    // ========== Example Usage ==========
-    
     public static void main(String[] args) throws Exception {
         String apiKey = System.getenv("SCHEMATICRAFT_API_KEY");
         if (apiKey == null && args.length > 0) apiKey = args[0];
@@ -418,51 +392,17 @@ public class SchematiCraftAPI {
         
         System.out.println("=== SchematiCraft API Example ===\n");
         
-        // 1. Check status
         System.out.println("1. Checking API status...");
         String status = api.getStatus();
         System.out.println("   " + status.substring(0, Math.min(200, status.length())) + "...\n");
         
-        // 2. Search for schematics
         System.out.println("2. Searching for 'castle'...");
         String results = api.search("castle", 1, 5);
         System.out.println("   " + results.substring(0, Math.min(300, results.length())) + "...\n");
         
-        // 3. Get library (bundles + unbundled schematics)
         System.out.println("3. Getting schematic library...");
         String library = api.getLibrary();
         System.out.println("   " + library.substring(0, Math.min(300, library.length())) + "...\n");
-        
-        // 4. Upload example (uncomment to test)
-        // Path testFile = Path.of("my_schematic.schematic");
-        // if (Files.exists(testFile)) {
-        //     // Upload as private (default)
-        //     String result = api.upload(testFile, "My Build", "1.20.4", "fabric");
-        //     System.out.println("Uploaded (private): " + result);
-        //     
-        //     // Upload as public
-        //     String result2 = api.upload(testFile, "My Build", "A cool build", 
-        //         "1.20.4", "fabric", "castle,medieval", true, null);
-        //     System.out.println("Uploaded (public): " + result2);
-        //     
-        //     // Upload to a specific bundle
-        //     String result3 = api.upload(testFile, "My Build", "A cool build", 
-        //         "1.20.4", "fabric", "castle", false, "bundle-uuid-here");
-        //     System.out.println("Uploaded to bundle: " + result3);
-        // }
-        
-        // 5. Download example (uncomment with a real schematic ID)
-        // try {
-        //     DownloadResult dl = api.download("schematic-uuid", Path.of("output.schematic"));
-        //     System.out.println("Downloaded: " + dl.file + ", ID: " + dl.downloadId);
-        //     
-        //     // Submit feedback
-        //     api.submitFeedback(dl.downloadId, "worked", null, null);
-        // } catch (AnalysisPendingException e) {
-        //     System.out.println("Analysis pending, retry in " + e.retryAfterSeconds + "s");
-        // } catch (QuotaExceededException e) {
-        //     System.out.println("Quota exhausted: " + e.body);
-        // }
         
         System.out.println("Done!");
     }
