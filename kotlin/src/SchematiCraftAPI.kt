@@ -22,6 +22,7 @@ class SchematiCraftAPI(
     private val clientIdentifier: String? = null
 ) {
     private val baseUrl: String = "$baseUrl/api/ingame/v1"
+    private val publicUrl: String = "$baseUrl/api/v1"
 
     companion object {
         /**
@@ -31,7 +32,7 @@ class SchematiCraftAPI(
          * surface and carry the same version. If you change one, change both, and bump
          * this constant in both files. See the repository README for the release rule.
          */
-        const val CLIENT_VERSION = "1.1.0"
+        const val CLIENT_VERSION = "1.2.0"
 
         /** Read timeout for uploads. Large files with images are processed server side. */
         private const val UPLOAD_READ_TIMEOUT_MS = 180000
@@ -119,6 +120,52 @@ class SchematiCraftAPI(
         return DownloadResult(downloadId, outputFile, responseRequestId)
     }
     
+    // ========== Public API: inspect and convert ==========
+
+    /**
+     * Reads a schematic file and returns its facts as JSON. Nothing is stored,
+     * and it does not count toward the daily conversion allowance.
+     */
+    fun inspect(file: Path): String = readResponse(sendFile("$publicUrl/inspect", file))
+
+    /**
+     * Converts a schematic file to a format and tool, and writes the result to outputFile.
+     * Only successful conversions count toward the account's daily allowance.
+     * @param format target format, for example "schem" or "litematic"
+     * @param tool target tool, for example "WorldEdit" or "Litematica"
+     * @param version target Minecraft release, for example "1.20.1", or null for the tool's default
+     */
+    fun convert(file: Path, format: String, tool: String, version: String? = null, outputFile: Path): Path {
+        val conn = sendFile("$publicUrl/convert", file, format, tool, version)
+        if (conn.responseCode >= 400) readResponse(conn)
+        conn.inputStream.use { Files.copy(it, outputFile, StandardCopyOption.REPLACE_EXISTING) }
+        return outputFile
+    }
+
+    private fun sendFile(
+        url: String,
+        file: Path,
+        format: String? = null,
+        tool: String? = null,
+        version: String? = null
+    ): HttpURLConnection {
+        val boundary = "----SchematiCraft" + System.currentTimeMillis()
+        val conn = openConnection(url)
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        conn.doOutput = true
+        conn.setChunkedStreamingMode(8192)
+        conn.readTimeout = 180000
+        conn.outputStream.use { out ->
+            format?.let { writeField(out, boundary, "format", it) }
+            tool?.let { writeField(out, boundary, "tool", it) }
+            version?.let { writeField(out, boundary, "version", it) }
+            writeFileStreaming(out, boundary, "file", file)
+            out.write("--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8))
+        }
+        return conn
+    }
+
     // ========== Upload ==========
     
     fun upload(
@@ -309,6 +356,10 @@ class SchematiCraftAPI(
             402 -> throw QuotaExceededException("Quota exhausted", readError(conn))
             429 -> {
                 val retryAfter = parseRetryAfter(conn)
+                val body = readError(conn)
+                if (body.contains("QUOTA_EXCEEDED")) {
+                    throw QuotaExceededException("Daily API conversion allowance used", body, 429)
+                }
                 throw RateLimitException("Rate limit exceeded", retryAfter)
             }
             in 400..599 -> throw APIException("HTTP $status", readError(conn), status)
@@ -373,11 +424,12 @@ class SchematiCraftAPI(
         val retryAfterSeconds: Int
     ) : APIException(message, null, 429)
     
-    /** 402 - Quota exhausted. Upgrade plan or wait for reset. */
+    /** 402 - Quota exhausted, or 429 with QUOTA_EXCEEDED - daily API allowance used. Upgrade plan or wait for reset. */
     class QuotaExceededException(
         message: String,
-        body: String?
-    ) : APIException(message, body, 402)
+        body: String?,
+        statusCode: Int = 402
+    ) : APIException(message, body, statusCode)
     
     /** 409 - Analysis pending. Retry download after delay. */
     class AnalysisPendingException(

@@ -4,9 +4,9 @@
 
 # Schematicraft API Clients
 
-Official client libraries for the [Schematicraft](https://schematicraft.com) In-Game API.
+Official client libraries for the [Schematicraft](https://schematicraft.com) API.
 
-Drop one file into your mod, plugin, or tool and you have search, download, upload, and conversion.
+Drop one file into your mod, plugin, or tool and you have search, download, upload, inspect, and conversion.
 
 [![License][license-shield]][license-url]
 [![Java][java-shield]][java-url]
@@ -162,6 +162,15 @@ Both clients cover all of it. An endpoint added to one must be added to the othe
 | POST   | `/schematics`              | Upload, with optional screenshots |
 | POST   | `/bundles`                 | Create a bundle                   |
 | POST   | `/downloads/:id/feedback`  | Report how a download went        |
+
+`inspect` and `convert` use the public API at `/api/v1`, also prepended for you:
+
+| Method | Endpoint       | Purpose                                         |
+| ------ | -------------- | ----------------------------------------------- |
+| POST   | `/inspect`     | A file's facts as JSON, nothing stored          |
+| POST   | `/convert`     | Convert a file and get the converted file back  |
+
+Only successful conversions count toward the account's daily allowance; the amounts per plan are on [the Upgrade page](https://schematicraft.com/upgrade). When it is used up, `convert` throws `QuotaExceededException` with status 429. Inspect calls never count.
 
 `/me/status` is also the cheapest way to validate a key. Call it once after the user pastes one.
 

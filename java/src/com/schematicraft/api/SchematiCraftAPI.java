@@ -23,9 +23,10 @@ public class SchematiCraftAPI {
      * surface and carry the same version. If you change one, change both, and bump
      * this constant in both files. See the repository README for the release rule.
      */
-    public static final String CLIENT_VERSION = "1.1.0";
+    public static final String CLIENT_VERSION = "1.2.0";
 
     private final String baseUrl;
+    private final String publicUrl;
     private final String apiKey;
     private final String clientIdentifier;
     
@@ -50,6 +51,7 @@ public class SchematiCraftAPI {
         }
         this.apiKey = apiKey;
         this.baseUrl = baseUrl + "/api/ingame/v1";
+        this.publicUrl = baseUrl + "/api/v1";
         this.clientIdentifier = clientIdentifier;
     }
     
@@ -131,6 +133,54 @@ public class SchematiCraftAPI {
         return new DownloadResult(downloadId, outputFile, responseRequestId);
     }
     
+    // ========== Public API: inspect and convert ==========
+
+    /**
+     * Reads a schematic file and returns its facts as JSON. Nothing is stored,
+     * and it does not count toward the daily conversion allowance.
+     */
+    public String inspect(Path file) throws IOException, APIException {
+        HttpURLConnection conn = sendFile(publicUrl + "/inspect", file, null, null, null);
+        return readResponse(conn);
+    }
+
+    /**
+     * Converts a schematic file to a format and tool, and writes the result to outputFile.
+     * Only successful conversions count toward the account's daily allowance.
+     * @param format target format, for example "schem" or "litematic"
+     * @param tool target tool, for example "WorldEdit" or "Litematica"
+     * @param version target Minecraft release, for example "1.20.1", or null for the tool's default
+     */
+    public Path convert(Path file, String format, String tool, String version, Path outputFile) throws IOException, APIException {
+        HttpURLConnection conn = sendFile(publicUrl + "/convert", file, format, tool, version);
+        int status = conn.getResponseCode();
+        if (status >= 400) {
+            readResponse(conn);
+        }
+        try (InputStream in = conn.getInputStream()) {
+            Files.copy(in, outputFile, StandardCopyOption.REPLACE_EXISTING);
+        }
+        return outputFile;
+    }
+
+    private HttpURLConnection sendFile(String url, Path file, String format, String tool, String version) throws IOException {
+        String boundary = "----SchematiCraft" + System.currentTimeMillis();
+        HttpURLConnection conn = openConnection(url);
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        conn.setDoOutput(true);
+        conn.setChunkedStreamingMode(8192);
+        conn.setReadTimeout(180000);
+        try (OutputStream out = conn.getOutputStream()) {
+            if (format != null) writeField(out, boundary, "format", format);
+            if (tool != null) writeField(out, boundary, "tool", tool);
+            if (version != null) writeField(out, boundary, "version", version);
+            writeFileStreaming(out, boundary, "file", file);
+            out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        }
+        return conn;
+    }
+
     // ========== Upload ==========
     
     public String upload(Path file, String title, String minecraftVersion, String loader) throws IOException, APIException {
@@ -296,6 +346,10 @@ public class SchematiCraftAPI {
         }
         if (status == 429) {
             int retryAfter = parseRetryAfter(conn);
+            String body = readError(conn);
+            if (body.contains("QUOTA_EXCEEDED")) {
+                throw new QuotaExceededException("Daily API conversion allowance used", body, 429);
+            }
             throw new RateLimitException("Rate limit exceeded", retryAfter);
         }
         if (status >= 400) {
@@ -382,10 +436,13 @@ public class SchematiCraftAPI {
         }
     }
     
-    /** 402 - Quota exhausted. Upgrade plan or wait for reset. */
+    /** 402 - Quota exhausted, or 429 with QUOTA_EXCEEDED - daily API allowance used. Upgrade plan or wait for reset. */
     public static class QuotaExceededException extends APIException {
         public QuotaExceededException(String message, String body) {
             super(message, body, 402);
+        }
+        public QuotaExceededException(String message, String body, int statusCode) {
+            super(message, body, statusCode);
         }
     }
     
