@@ -230,6 +230,8 @@ Feedback is what tells us a conversion path is broken, so send it when a user re
 | `upload(file, title, description, minecraftVersion, loader, tags, isPublished, bundleId)` | same                           |
 | `upload(..., isPublished, bundleId, images)`                                              | same, with screenshots         |
 | `createBundle(name, description)`                                                         | `POST /bundles`                |
+| `inspect(file)`                                                                           | `POST /api/v1/inspect`         |
+| `convert(file, format, tool, version, outputFile)`                                        | `POST /api/v1/convert`         |
 | `submitFeedback(downloadId, outcome, issueCategory, notes)`                               | `POST /downloads/:id/feedback` |
 | `submitFeedback(..., notes, minecraftVersion, modLoader, modpack)`                        | same, with context             |
 
