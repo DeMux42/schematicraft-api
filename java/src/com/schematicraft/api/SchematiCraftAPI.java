@@ -128,8 +128,6 @@ public class SchematiCraftAPI {
         return new DownloadResult(downloadId, outputFile, responseRequestId);
     }
     
-    // ========== Public API: inspect and convert ==========
-
     /**
      * Reads a schematic file and returns its facts as JSON. Nothing is stored,
      * and it does not count toward the daily conversion allowance.
@@ -176,8 +174,6 @@ public class SchematiCraftAPI {
         return conn;
     }
 
-    // ========== Upload ==========
-    
     public String upload(Path file, String title, String minecraftVersion, String loader) throws IOException, APIException {
         return upload(file, title, null, minecraftVersion, loader, null, false, null);
     }

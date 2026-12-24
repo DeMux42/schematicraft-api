@@ -34,7 +34,6 @@ class SchematiCraftAPI(
          */
         const val CLIENT_VERSION = "1.2.0"
 
-        /** Read timeout for uploads. Large files with images are processed server side. */
         private const val UPLOAD_READ_TIMEOUT_MS = 180000
     }
 
@@ -43,8 +42,6 @@ class SchematiCraftAPI(
             "API key must start with sk_live_ or sk_test_" 
         }
     }
-    
-    // ========== Search ==========
     
     fun search(query: String, page: Int = 1, limit: Int = 20): String {
         val url = "$baseUrl/search?query=${URLEncoder.encode(query, "UTF-8")}&page=$page&limit=$limit"
@@ -55,8 +52,6 @@ class SchematiCraftAPI(
         val json = """{"query":"${escapeJson(query)}","page":$page,"limit":$limit}"""
         return post("$baseUrl/search/ai", json)
     }
-    
-    // ========== Download ==========
     
     /** Downloads schematic in original format. */
     fun download(schematicId: String, outputFile: Path): DownloadResult {
@@ -120,8 +115,6 @@ class SchematiCraftAPI(
         return DownloadResult(downloadId, outputFile, responseRequestId)
     }
     
-    // ========== Public API: inspect and convert ==========
-
     /**
      * Reads a schematic file and returns its facts as JSON. Nothing is stored,
      * and it does not count toward the daily conversion allowance.
@@ -166,8 +159,6 @@ class SchematiCraftAPI(
         return conn
     }
 
-    // ========== Upload ==========
-    
     fun upload(
         file: Path,
         title: String? = null,
@@ -211,7 +202,7 @@ class SchematiCraftAPI(
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         conn.doOutput = true
-        conn.setChunkedStreamingMode(8192) // Stream in 8KB chunks
+        conn.setChunkedStreamingMode(8192)
         conn.readTimeout = UPLOAD_READ_TIMEOUT_MS
 
         try {
@@ -223,14 +214,11 @@ class SchematiCraftAPI(
                 tags?.let { writeField(out, boundary, "tags", it) }
                 if (isPublished) writeField(out, boundary, "isPublished", "true")
                 bundleId?.let { writeField(out, boundary, "bundleId", it) }
-                // Stream file directly without loading into memory
                 writeFileStreaming(out, boundary, "file", file)
                 images?.forEach { writeFileStreaming(out, boundary, "images", it) }
                 out.write("--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8))
             }
         } catch (writeEx: IOException) {
-            // Server rejected the request mid-stream. Read the actual error response,
-            // otherwise a 413 surfaces as an unhelpful broken pipe.
             try {
                 val status = conn.responseCode
                 val body = readError(conn)
@@ -247,8 +235,6 @@ class SchematiCraftAPI(
         
         return readResponse(conn)
     }
-    
-    // ========== Feedback ==========
     
     /** Submit feedback for a download. outcome: "worked", "had_issues", "didnt_work" */
     fun submitFeedback(
@@ -291,19 +277,13 @@ class SchematiCraftAPI(
         return post("$baseUrl/downloads/$downloadId/feedback", json)
     }
     
-    // ========== Status ==========
-    
     fun getStatus(): String = get("$baseUrl/me/status")
-    
-    // ========== Library ==========
     
     /**
      * Get user's schematic library organized by bundles.
      * Returns JSON with: bundles (array with schematics) and unbundled (schematics not in any bundle).
      */
     fun getLibrary(): String = get("$baseUrl/me/library")
-
-    // ========== Bundles ==========
 
     /**
      * Create a new bundle.
@@ -319,8 +299,6 @@ class SchematiCraftAPI(
         }
         return post("$baseUrl/bundles", json)
     }
-    
-    // ========== HTTP Helpers ==========
     
     private fun get(url: String): String {
         val conn = openConnection(url)
@@ -391,7 +369,7 @@ class SchematiCraftAPI(
         out.write("--$boundary\r\n".toByteArray(StandardCharsets.UTF_8))
         out.write("Content-Disposition: form-data; name=\"$name\"; filename=\"${file.fileName}\"\r\n".toByteArray(StandardCharsets.UTF_8))
         out.write("Content-Type: application/octet-stream\r\n\r\n".toByteArray(StandardCharsets.UTF_8))
-        Files.copy(file, out) // Streams directly, no buffering
+        Files.copy(file, out)
         out.write("\r\n".toByteArray(StandardCharsets.UTF_8))
     }
     
@@ -402,15 +380,11 @@ class SchematiCraftAPI(
             .replace("\r", "\\r")
     }
     
-    // ========== Result Types ==========
-    
     data class DownloadResult(
         val downloadId: String?,
         val file: Path,
         val requestId: String?
     )
-    
-    // ========== Exceptions ==========
     
     open class APIException(
         message: String,
@@ -439,8 +413,6 @@ class SchematiCraftAPI(
     ) : APIException(message, null, 409)
 }
 
-// ========== Example Usage ==========
-
 fun main(args: Array<String>) {
     var apiKey = System.getenv("SCHEMATICRAFT_API_KEY")
     if (apiKey == null && args.isNotEmpty()) apiKey = args[0]
@@ -459,17 +431,14 @@ fun main(args: Array<String>) {
     
     println("=== SchematiCraft API Example ===\n")
     
-    // 1. Check status
     println("1. Checking API status...")
     val status = api.getStatus()
     println("   ${status.take(200)}...\n")
     
-    // 2. Search for schematics
     println("2. Searching for 'castle'...")
     val results = api.search("castle", 1, 5)
     println("   ${results.take(300)}...\n")
     
-    // 3. Get library (bundles + unbundled schematics)
     println("3. Getting schematic library...")
     val library = api.getLibrary()
     println("   ${library.take(300)}...\n")
