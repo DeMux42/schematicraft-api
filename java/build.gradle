@@ -5,8 +5,6 @@
 
 group = 'com.schematicraft'
 
-// Keep in lockstep with SchematiCraftAPI.CLIENT_VERSION in both the Java and the
-// Kotlin client. The two clients ship the same surface at the same version.
 version = '1.2.0'
 
 java {

@@ -1,8 +1,3 @@
-/**
- * Offline check of inspect and convert against a local server. No key or network needed.
- *   kotlinc src/SchematiCraftAPI.kt test/PublicApiLocalTest.kt -include-runtime -d out.jar
- *   java -cp out.jar PublicApiLocalTestKt
- */
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
